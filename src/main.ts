@@ -1,5 +1,5 @@
 import './style.css';
-import { inspect, MAX_BYTES, validateDimensions, targetBytes, formatBytes, needsFlatten, savings, targetMessage, search, type Format } from './logic';
+import { inspect, MAX_BYTES, validateDimensions, targetBytes, formatBytes, needsFlatten, savings, targetMessage, search, downloadFilename, type Format } from './logic';
 import { initThemeController } from './theme';
 import { showToast } from './toast';
 
@@ -277,7 +277,7 @@ form.addEventListener('submit', async (e) => {
     resultUrl = URL.createObjectURL(result.blob);
     optimized.src = resultUrl;
     download.href = resultUrl;
-    download.download = `${selected.file.name.replace(/\.[^.]+$/, '') || 'photo'}-shrink-${targetInput.value}kb.${output === 'image/jpeg' ? 'jpg' : output.split('/')[1]}`;
+    download.download = downloadFilename(selected.file.name, target / 1000, output);
 
     const saved = savings(selected.file.size, result.blob.size);
     el('result-stats').textContent = `${formatBytes(result.blob.size)} · ${result.width} × ${result.height} px · ${saved >= 0 ? `${saved.toFixed(1)}% smaller` : `${Math.abs(saved).toFixed(1)}% larger`}`;

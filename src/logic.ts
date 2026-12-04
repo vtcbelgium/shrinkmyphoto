@@ -11,6 +11,8 @@ export function formatBytes(bytes: number): string {
   return bytes >= 1_000_000 ? `${(bytes / 1_000_000).toFixed(2)} MB` : `${(bytes / 1000).toFixed(1)} KB`;
 }
 export function fit(width: number, height: number, cap: number): [number, number] {
+  // A negative or non-finite edge inverts Math.min(1, cap / edge) into a plausible positive size.
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width < 1 || height < 1) throw new Error('This image has invalid dimensions. Try another file.');
   const scale = cap > 0 ? Math.min(1, cap / Math.max(width, height)) : 1;
   return [Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale))];
 }
@@ -18,6 +20,18 @@ export function needsFlatten(source: Format, output: Format): boolean { return s
 export function savings(original: number, output: number): number { return (1 - output / original) * 100; }
 export function targetMessage(actual: number, target: number): string {
   return actual <= target ? `Target met: ${actual.toLocaleString()} bytes, within your ${formatBytes(target)} maximum.` : `Target not met. Closest achieved in this search: ${actual.toLocaleString()} bytes (${formatBytes(actual)}), above your ${formatBytes(target)} maximum.`;
+}
+const FILENAME_UNSAFE = /[\u0000-\u001F\u007F-\u009F\u180E\u200B-\u200F\u2028-\u202E\u2060-\u2064\u2066-\u2069\uFEFF\\/:*?"<>|]/g;
+// Basename only. The saved file must not keep a directory, the attacker's extension, controls, or bidi overrides.
+export function sanitizeFilenameStem(name: string): string {
+  const base = name.split(/[\\/]/).pop() ?? '';
+  const stem = base.replace(/\.[^.]+$/, '').replace(FILENAME_UNSAFE, '').replace(/^[\s.]+|[\s.]+$/g, '').slice(0, 80);
+  return stem || 'photo';
+}
+export function downloadFilename(name: string, targetKb: number, output: Format): string {
+  targetBytes(targetKb);
+  const ext = output === 'image/jpeg' ? 'jpg' : output === 'image/png' ? 'png' : 'webp';
+  return `${sanitizeFilenameStem(name)}-shrink-${targetKb}kb.${ext}`;
 }
 export function validateDimensions(width: number, height: number): void {
   if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) throw new Error('This image has invalid dimensions. Try another file.');
@@ -108,7 +122,10 @@ export async function search(encode: Encoder, width: number, height: number, tar
       }
     }
     if (w === 1 && h === 1) break;
-    const scale = Math.min(0.8, Math.max(0.25, Math.sqrt(target / smallestAtSize.blob.size) * 0.9));
+    const basis = smallestAtSize.blob.size;
+    const raw = basis > 0 ? Math.sqrt(target / basis) * 0.9 : 0.25;
+    // NaN and negative targets make the ratio non-finite and used to size the canvas as NaN.
+    const scale = Math.min(0.8, Math.max(0.25, Number.isFinite(raw) ? raw : 0.25));
     w = Math.max(1, Math.floor(w * scale)); h = Math.max(1, Math.floor(h * scale));
   }
   return closest!;
